@@ -1,0 +1,84 @@
+
+name: Extract Original Roblox Scripts
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download original Roblox file
+        run: |
+          curl -L --fail --retry 3 \
+            "https://raw.githubusercontent.com/Cathederal-pain/roblox-android-game/main/sandy-hook-leaked.rbxl" \
+            -o original.rbxl
+
+      - name: Install converter
+        run: |
+          git clone --depth 1 https://github.com/rojo-rbx/rbx-dom.git
+          cd rbx-dom
+          cargo install --path rbx_util
+
+      - name: Convert Roblox file
+        run: rbx-util convert original.rbxl original.rbxlx
+
+      - name: Extract scripts
+        run: |
+          python3 - <<'PY'
+          import os
+          import zipfile
+          import xml.etree.ElementTree as ET
+
+          root = ET.parse("original.rbxlx").getroot()
+          os.makedirs("extracted_scripts", exist_ok=True)
+          count = 0
+
+          for item in root.iter("Item"):
+              cls = item.get("class", "")
+              if cls not in ("Script", "LocalScript", "ModuleScript"):
+                  continue
+
+              props = item.find("Properties")
+              if props is None:
+                  continue
+
+              name = props.find("string[@name='Name']")
+              source = props.find("ProtectedString[@name='Source']")
+              if source is None:
+                  source = props.find("string[@name='Source']")
+              if source is None:
+                  continue
+
+              script_name = name.text if name is not None and name.text else cls
+              safe = "".join(c if c.isalnum() or c in "._-" else "_" for c in script_name)
+              count += 1
+              filename = f"{count:03d}_{cls}_{safe}.lua"
+
+              with open(os.path.join("extracted_scripts", filename), "w", encoding="utf-8") as f:
+                  f.write(source.text or "")
+
+          if count == 0:
+              raise SystemExit("No readable script sources found.")
+
+          with open("extracted_scripts/README.txt", "w") as f:
+              f.write(f"Extracted {count} original scripts.")
+
+          with zipfile.ZipFile("original-roblox-scripts.zip", "w", zipfile.ZIP_DEFLATED) as z:
+              for base, _, files in os.walk("extracted_scripts"):
+                  for filename in files:
+                      path = os.path.join(base, filename)
+                      z.write(path, path)
+
+          print(f"Extracted {count} scripts.")
+          PY
+
+      - name: Upload extracted scripts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Original-Roblox-Scripts
+          path: original-roblox-scripts.zip
+          if-no-files-found: error
