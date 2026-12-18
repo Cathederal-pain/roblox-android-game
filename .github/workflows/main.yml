@@ -1,0 +1,54 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Get project
+        uses: actions/checkout@v4
+
+      - name: Download game environment
+        run: |
+          mkdir -p assets scripts build
+          curl -L "https://github.com/Cathederal-pain/roblox-android-game/releases/download/large-files-v1/environment_only.glb" -o assets/environment_only.glb
+          cp explorer.gd scripts/explorer.gd
+
+      - name: Install Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Install Godot
+        run: |
+          wget https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
+          unzip Godot_v4.3-stable_linux.x86_64.zip
+          chmod +x Godot_v4.3-stable_linux.x86_64
+          mkdir -p ~/.local/share/godot/export_templates/4.3.stable
+          wget https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz
+          unzip -o Godot_v4.3-stable_export_templates.tpz -d templates
+          cp -r templates/templates/* ~/.local/share/godot/export_templates/4.3.stable/
+
+      - name: Import project
+        run: |
+          ./Godot_v4.3-stable_linux.x86_64 --headless --editor --path . --quit
+
+      - name: Export Android APK
+        run: |
+          ./Godot_v4.3-stable_linux.x86_64 --headless --path . --export-debug Android build/EnvironmentExplorer.apk
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: EnvironmentExplorer-APK
+          path: build/EnvironmentExplorer.apk
