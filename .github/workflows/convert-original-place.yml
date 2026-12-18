@@ -1,0 +1,31 @@
+name: Convert Original Roblox Place
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  convert:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out game files
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build rbx-util
+        run: cargo install --git https://github.com/rojo-rbx/rbx-dom.git --package rbx_util --bin rbx-util
+
+      - name: Convert Roblox place to XML
+        run: rbx-util convert sandy-hook-leaked.rbxl sandy-hook-leaked.rbxlx
+
+      - name: Upload converted place
+        uses: actions/upload-artifact@v4
+        with:
+          name: Original-Roblox-Place-XML
+          path: sandy-hook-leaked.rbxlx
+          if-no-files-found: error
+          retention-days: 90
