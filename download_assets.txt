@@ -1,0 +1,5 @@
+The large game files are stored in the GitHub Releases section.
+Release: Large game files
+Files:
+- scripts.zip
+- environment_only.zip
