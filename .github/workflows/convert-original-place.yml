@@ -1,3 +1,4 @@
+
 name: Convert Original Roblox Place
 
 on:
@@ -17,7 +18,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Build rbx-util
-        run: cargo install --git https://github.com/rojo-rbx/rbx-dom.git --package rbx_util --bin rbx-util
+        run: cargo install --git https://github.com/rojo-rbx/rbx-dom.git rbx_util --bin rbx-util
 
       - name: Convert Roblox place to XML
         run: rbx-util convert sandy-hook-leaked.rbxl sandy-hook-leaked.rbxlx
