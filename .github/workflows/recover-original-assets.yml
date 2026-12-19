@@ -1,0 +1,107 @@
+
+name: Recover Original Roblox Assets
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build rbx-util
+        run: cargo install --git https://github.com/rojo-rbx/rbx-dom.git rbx_util --bin rbx-util
+
+      - name: Convert original place
+        run: rbx-util convert sandy-hook-leaked.rbxl sandy-hook-leaked.rbxlx
+
+      - name: Recover test assets
+        env:
+          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+        run: |
+          python3 - <<'PY'
+          import re, time, json, csv, os, pathlib, requests, sys
+
+          text = pathlib.Path("sandy-hook-leaked.rbxlx").read_text(encoding="utf-8", errors="ignore")
+          ids = sorted(set(re.findall(r"rbxassetid://(\d+)", text)), key=int)
+          print(f"Found {len(ids)} unique asset IDs.")
+
+          key = os.environ.get("ROBLOX_API_KEY")
+          if not key:
+              sys.exit("Missing ROBLOX_API_KEY secret.")
+
+          out = pathlib.Path("recovered-assets")
+          out.mkdir(exist_ok=True)
+          api = requests.Session()
+          api.headers.update({"x-api-key": key, "Accept-Encoding": "gzip"})
+          rows = []
+
+          for i, asset_id in enumerate(ids[:30], 1):
+              status, filename, detail = "failed", "", ""
+              try:
+                  r = api.get(
+                      f"https://apis.roblox.com/asset-delivery-api/v1/assetId/{asset_id}",
+                      timeout=30
+                  )
+                  if r.status_code != 200:
+                      detail = f"HTTP {r.status_code}: {r.text[:200]}"
+                  else:
+                      try:
+                          payload = r.json()
+                      except Exception:
+                          payload = None
+
+                      location = None
+                      if isinstance(payload, dict):
+                          locations = payload.get("locations") or []
+                          if locations:
+                              location = locations[0].get("location")
+                          location = location or payload.get("location")
+
+                      if location:
+                          download = requests.get(location, timeout=60)
+                          download.raise_for_status()
+                          data = download.content
+                      elif not r.headers.get("Content-Type", "").lower().startswith("application/json"):
+                          data = r.content
+                      else:
+                          data = None
+                          detail = "No download location returned."
+
+                      if data:
+                          filename = asset_id + ".asset"
+                          (out / filename).write_bytes(data)
+                          status = "downloaded"
+                          detail = str(len(data)) + " bytes"
+              except Exception as e:
+                  detail = str(e)[:200]
+
+              rows.append([asset_id, status, filename, detail])
+              print(f"{i}/{min(30, len(ids))}: {asset_id} - {status} {detail}")
+              time.sleep(0.5)
+
+          with open("asset-recovery-report.csv", "w", newline="") as f:
+              writer = csv.writer(f)
+              writer.writerow(["asset_id", "status", "file", "details"])
+              writer.writerows(rows)
+
+          print("Asset recovery test finished.")
+          PY
+
+      - name: Upload recovered assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: Roblox-Asset-Recovery-Test
+          path: |
+            recovered-assets/
+            asset-recovery-report.csv
+          if-no-files-found: error
+          retention-days: 30
