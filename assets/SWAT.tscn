@@ -1,0 +1,133 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/swat_ai.gd" id="1_ai"]
+
+[sub_resource type="CapsuleShape3D" id="Capsule"]
+radius = 0.65
+height = 4.0
+
+[node name="SWAT" type="CharacterBody3D"]
+script = ExtResource("1_ai")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("Capsule")
+position = Vector3(0, 1.0, 0)
+
+[sub_resource type="BoxMesh" id="Mesh0"]
+size = Vector3(1.00000, 2.00000, 1.00000)
+
+[node name="Part0" type="MeshInstance3D" parent="."]
+mesh = SubResource("Mesh0")
+position = Vector3(0.50000, -2.00000, 0.00000)
+
+[sub_resource type="BoxMesh" id="Mesh1"]
+size = Vector3(1.00000, 2.00000, 1.00000)
+
+[node name="Part1" type="MeshInstance3D" parent="."]
+mesh = SubResource("Mesh1")
+position = Vector3(-0.50000, -2.00000, 0.00000)
+
+[sub_resource type="BoxMesh" id="Mesh2"]
+size = Vector3(1.00000, 2.00000, 1.00000)
+
+[node name="Part2" type="MeshInstance3D" parent="."]
+mesh = SubResource("Mesh2")
+position = Vector3(1.50000, 0.00000, 0.00000)
+
+[sub_resource type="BoxMesh" id="Mesh3"]
+size = Vector3(2.00000, 2.00000, 1.00000)
+
+[node name="Part3" type="MeshInstance3D" parent="."]
+mesh = SubResource("Mesh3")
+position = Vector3(0.00000, 0.00000, 0.00000)
+
+[sub_resource type="BoxMesh" id="Mesh4"]
+size = Vector3(1.00000, 2.00000, 1.00000)
+
+[node name="Part4" type="MeshInstance3D" parent="."]
+mesh = SubResource("Mesh4")
+position = Vector3(-1.50000, 0.00000, 0.00000)
+
+[sub_resource type="BoxMesh" id="Mesh5"]
+size = Vector3(2.00000, 1.00000, 1.00000)
+
+[node name="Part5" type="MeshInstance3D" parent="."]
+mesh = SubResource("Mesh5")
+position = Vector3(0.00000, 1.50000, 0.00000)
+
+[sub_resource type="BoxMesh" id="Mesh6"]
+size = Vector3(0.49091, 0.70000, 0.45262)
+
+[node name="Part6" type="MeshInstance3D" parent="."]
+mesh = SubResource("Mesh6")
+position = Vector3(0.72548, -0.34190, 0.73280)
+
+[sub_resource type="BoxMesh" id="Mesh7"]
+size = Vector3(0.49930, 0.94584, 0.10510)
+
+[node name="Part7" type="MeshInstance3D" parent="."]
+mesh = SubResource("Mesh7")
+position = Vector3(0.20981, -0.26300, 0.68733)
+
+[sub_resource type="BoxMesh" id="Mesh8"]
+size = Vector3(0.41109, 1.26821, 4.76409)
+
+[node name="Part8" type="MeshInstance3D" parent="."]
+mesh = SubResource("Mesh8")
+position = Vector3(-0.37994, -0.21480, 0.69156)
+
+[sub_resource type="BoxMesh" id="Mesh10"]
+size = Vector3(0.40000, 3.00000, 0.80000)
+
+[node name="Part10" type="MeshInstance3D" parent="."]
+mesh = SubResource("Mesh10")
+position = Vector3(-1.00000, -1.08190, 0.29739)
+
+[sub_resource type="BoxMesh" id="Mesh11"]
+size = Vector3(2.63729, 2.88429, 1.81242)
+
+[node name="Part11" type="MeshInstance3D" parent="."]
+mesh = SubResource("Mesh11")
+position = Vector3(0.07712, -0.10150, -0.06888)
+
+[sub_resource type="BoxMesh" id="Mesh12"]
+size = Vector3(2.58300, 1.79900, 1.58500)
+
+[node name="Part12" type="MeshInstance3D" parent="."]
+mesh = SubResource("Mesh12")
+position = Vector3(0.01401, 0.14700, -0.08501)
+
+[sub_resource type="BoxMesh" id="Mesh13"]
+size = Vector3(0.40000, 4.90000, 0.80000)
+
+[node name="Part13" type="MeshInstance3D" parent="."]
+mesh = SubResource("Mesh13")
+position = Vector3(-0.41362, -0.21220, 0.75163)
+
+[sub_resource type="BoxMesh" id="Mesh14"]
+size = Vector3(0.10000, 0.10000, 0.40000)
+
+[node name="Part14" type="MeshInstance3D" parent="."]
+mesh = SubResource("Mesh14")
+position = Vector3(-20.38512, -4.12910, 0.35052)
+
+[sub_resource type="BoxMesh" id="Mesh15"]
+size = Vector3(0.05198, 0.05198, 0.17498)
+
+[node name="Part15" type="MeshInstance3D" parent="."]
+mesh = SubResource("Mesh15")
+position = Vector3(-20.87268, -4.20310, 0.33825)
+
+[sub_resource type="BoxMesh" id="Mesh16"]
+size = Vector3(0.80000, 0.80000, 0.05000)
+
+[node name="Part16" type="MeshInstance3D" parent="."]
+mesh = SubResource("Mesh16")
+position = Vector3(-21.43518, -4.22870, 0.96423)
+
+[sub_resource type="BoxMesh" id="Mesh17"]
+size = Vector3(1.00000, 1.00000, 1.00000)
+
+[node name="Part17" type="MeshInstance3D" parent="."]
+mesh = SubResource("Mesh17")
+position = Vector3(-0.11770, 1.74120, 0.08313)
