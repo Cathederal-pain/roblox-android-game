@@ -1,3 +1,4 @@
+
 extends CharacterBody3D
 
 @export var walk_speed := 12.0
@@ -22,6 +23,8 @@ var camera: Camera3D
 var weapon: Node
 
 func _ready() -> void:
+	add_to_group("player")
+
 	global_position = Vector3(-220.96, 1973.0, -119.26)
 	camera = $Camera3D
 	camera.position = Vector3(0, 1.6, 0)
