@@ -33,6 +33,7 @@ jobs:
           output = "original_npcs.json"
           npcs = []
           spawn_parts = {}
+          stack = []
 
           def prop(item, name):
               props = item.find("Properties")
@@ -52,7 +53,6 @@ jobs:
               except (TypeError, ValueError):
                   return None
 
-          stack = []
           for event, elem in ET.iterparse(source, events=("start", "end")):
               if event == "start":
                   if elem.tag == "Item":
@@ -68,21 +68,29 @@ jobs:
               if cls == "Model" and parent is not None:
                   parent_name = prop(parent, "Name")
                   model_name = prop(elem, "Name")
+
                   if parent_name is not None and parent_name.text == "NPC":
                       name = model_name.text if model_name is not None else "NPC"
                       parts = []
+
                       for part in elem.iter("Item"):
                           if part.get("class") not in ("Part", "MeshPart", "UnionOperation"):
                               continue
+
                           pn = prop(part, "Name")
                           pos = vector(part, "Position")
                           size = vector(part, "size") or vector(part, "Size")
+
                           if pos is None:
                               cf = prop(part, "CFrame")
                               if cf is not None:
-                                  vals = [float(x.text) for x in cf]
-                                  if len(vals) >= 3:
-                                      pos = vals[:3]
+                                  try:
+                                      vals = [float(x.text) for x in cf]
+                                      if len(vals) >= 3:
+                                          pos = vals[:3]
+                                  except (TypeError, ValueError):
+                                      pass
+
                           if pos is not None:
                               parts.append({
                                   "name": pn.text if pn is not None else "Part",
@@ -90,19 +98,35 @@ jobs:
                                   "position": pos,
                                   "size": size or [1, 1, 1]
                               })
+
                       if parts:
-                          root = next((p["position"] for p in parts if p["name"] == "HumanoidRootPart"), parts[0]["position"])
-                          npcs.append({"name": name, "position": root, "parts": parts})
+                          root = next(
+                              (p["position"] for p in parts
+                               if p["name"] == "HumanoidRootPart"),
+                              parts[0]["position"]
+                          )
+                          npcs.append({
+                              "name": name,
+                              "position": root,
+                              "parts": parts
+                          })
 
               if cls in ("Part", "MeshPart", "UnionOperation"):
                   nm = prop(elem, "Name")
                   if nm is not None and nm.text and nm.text.lower().startswith("spawnpart"):
                       pos = vector(elem, "Position")
                       if pos:
-                          spawn_parts[nm.text] = {"class": cls, "position": pos}
+                          spawn_parts[nm.text] = {
+                              "class": cls,
+                              "position": pos
+                          }
 
+              inside_model = any(
+                  x.get("class") == "Model" for x in stack[:-1]
+              )
               stack.pop()
-              if elem is not stack[0] if stack else True:
+
+              if cls == "Model" or not inside_model:
                   elem.clear()
 
           with open(output, "w", encoding="utf-8") as f:
@@ -113,11 +137,14 @@ jobs:
               }, f, separators=(",", ":"))
 
           print(f"Exported {len(npcs)} NPCs")
+
           if not npcs:
-              raise SystemExit("No NPCs found; refusing to upload an empty file.")
+              raise SystemExit(
+                  "No NPCs found; refusing to upload an empty file."
+              )
           PY
 
-      - name: Zip JSON for one-tap download
+      - name: Zip JSON for download
         run: zip original-npc-data.zip original_npcs.json
 
       - name: Upload downloadable JSON
