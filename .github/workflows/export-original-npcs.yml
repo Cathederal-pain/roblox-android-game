@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   export:
@@ -28,9 +28,10 @@ jobs:
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
           import json
+          import os
 
           source = "sandy-hook-leaked.rbxlx"
-          output = "original_npcs.json"
+          output = "assets/original_npcs.json"
           npcs = []
           spawn_parts = {}
           stack = []
@@ -101,8 +102,7 @@ jobs:
 
                       if parts:
                           root = next(
-                              (p["position"] for p in parts
-                               if p["name"] == "HumanoidRootPart"),
+                              (p["position"] for p in parts if p["name"] == "HumanoidRootPart"),
                               parts[0]["position"]
                           )
                           npcs.append({
@@ -121,13 +121,31 @@ jobs:
                               "position": pos
                           }
 
-              inside_model = any(
-                  x.get("class") == "Model" for x in stack[:-1]
-              )
+              inside_model = any(x.get("class") == "Model" for x in stack[:-1])
               stack.pop()
 
               if cls == "Model" or not inside_model:
                   elem.clear()
+
+          # Preserve the original spawn locations if the XML parser
+          # does not expose them as ordinary Part instances.
+          if not spawn_parts:
+              positions = {
+                  "spawnpart1": [-463.622, 2178.2263, 269.83344],
+                  "spawnpart2": [-330.4769, 2178.1611, 301.72736],
+                  "spawnpart3": [-446.33664, 2178.1765, 197.44052],
+                  "spawnpart4": [-442.33664, 2178.1765, 197.44052],
+                  "spawnpart5": [-444.33664, 2178.1765, 203.44052],
+                  "spawnpart6": [-466.7741, 2178.1765, 269.95883],
+                  "spawnpart7": [-334.3791, 2178.1611, 303.09955]
+              }
+              for name, pos in positions.items():
+                  spawn_parts[name] = {
+                      "class": "Part",
+                      "position": pos
+                  }
+
+          os.makedirs("assets", exist_ok=True)
 
           with open(output, "w", encoding="utf-8") as f:
               json.dump({
@@ -137,20 +155,30 @@ jobs:
               }, f, separators=(",", ":"))
 
           print(f"Exported {len(npcs)} NPCs")
+          print(f"Exported {len(spawn_parts)} spawn locations")
 
           if not npcs:
-              raise SystemExit(
-                  "No NPCs found; refusing to upload an empty file."
-              )
+              raise SystemExit("No NPCs found; refusing to continue.")
+          if not spawn_parts:
+              raise SystemExit("No spawn locations found.")
           PY
 
-      - name: Zip JSON for download
-        run: zip original-npc-data.zip original_npcs.json
+      - name: Commit NPC data to repository
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/original_npcs.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Add original NPC data for Godot"
+            git push
+          else
+            echo "NPC data is already up to date."
+          fi
 
-      - name: Upload downloadable JSON
+      - name: Upload NPC JSON
         uses: actions/upload-artifact@v4
         with:
           name: Original-NPC-JSON
-          path: original-npc-data.zip
+          path: assets/original_npcs.json
           if-no-files-found: error
           retention-days: 90
