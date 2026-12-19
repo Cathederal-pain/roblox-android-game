@@ -1,0 +1,218 @@
+name: Build Original Roblox Map for Godot
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-map:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install Roblox place converter
+        run: |
+          cargo install --git https://github.com/rojo-rbx/rbx-dom.git rbx_util --bin rbx-util
+
+      - name: Convert original place to XML
+        run: |
+          rbx-util convert sandy-hook-leaked.rbxl sandy-hook-leaked.rbxlx
+
+      - name: Extract map geometry
+        run: |
+          python3 - <<'PY'
+          import json
+          import xml.etree.ElementTree as ET
+
+          SOURCE = "sandy-hook-leaked.rbxlx"
+          OUTPUT = "original_map_geometry.json"
+
+          def find_property(parent, name):
+              if parent is None:
+                  return None
+              for child in parent:
+                  if child.attrib.get("name", "").lower() == name.lower():
+                      return child
+              return None
+
+          def child_text(parent, name):
+              if parent is None:
+                  return None
+              for child in parent:
+                  if child.tag.lower() == name.lower():
+                      return child.text.strip() if child.text else None
+              return None
+
+          def get_vector(props, name):
+              prop = find_property(props, name)
+              if prop is None:
+                  return None
+              result = []
+              for axis in ("X", "Y", "Z"):
+                  value = child_text(prop, axis)
+                  if value is None:
+                      return None
+                  result.append(float(value))
+              return result
+
+          def get_cframe(props):
+              prop = find_property(props, "CFrame")
+              if prop is None:
+                  return None
+              names = ("X", "Y", "Z", "R00", "R01", "R02",
+                       "R10", "R11", "R12", "R20", "R21", "R22")
+              result = []
+              for name in names:
+                  value = child_text(prop, name)
+                  if value is None:
+                      return None
+                  result.append(float(value))
+              return result
+
+          objects = []
+          for _, item in ET.iterparse(SOURCE, events=("end",)):
+              if item.tag == "Item":
+                  props = item.find("Properties")
+                  if props is not None:
+                      size = get_vector(props, "Size")
+                      frame = get_cframe(props)
+                      if size is not None and frame is not None:
+                          name_prop = find_property(props, "Name")
+                          name = (name_prop.text.strip()
+                                  if name_prop is not None and name_prop.text
+                                  else item.attrib.get("class", "Part"))
+                          objects.append({
+                              "name": name,
+                              "class": item.attrib.get("class", "Unknown"),
+                              "size": size,
+                              "cframe": frame
+                          })
+                  item.clear()
+
+          if not objects:
+              raise RuntimeError("No physical map objects were extracted.")
+
+          with open(OUTPUT, "w", encoding="utf-8") as f:
+              json.dump({"format": 1, "source": SOURCE,
+                         "object_count": len(objects), "objects": objects},
+                        f, separators=(",", ":"))
+          print(f"Extracted {len(objects)} physical objects.")
+          PY
+
+      - name: Create Godot map loader and scene
+        run: |
+          mkdir -p assets scripts
+          cp original_map_geometry.json assets/original_map_geometry.json
+          cp explorer.gd scripts/explorer.gd
+
+          cat > scripts/original_map_loader.gd <<'GDSCRIPT'
+          extends Node3D
+
+          const GEOMETRY_FILE := "res://assets/original_map_geometry.json"
+
+          func _ready() -> void:
+              _load_original_geometry()
+
+          func _load_original_geometry() -> void:
+              if not FileAccess.file_exists(GEOMETRY_FILE):
+                  push_error("Original map geometry JSON is missing.")
+                  return
+
+              var file := FileAccess.open(GEOMETRY_FILE, FileAccess.READ)
+              var parsed = JSON.parse_string(file.get_as_text())
+              if typeof(parsed) != TYPE_DICTIONARY or not parsed.has("objects"):
+                  push_error("Original map geometry JSON is invalid.")
+                  return
+
+              var groups: Dictionary = {}
+              for item in parsed["objects"]:
+                  var size_data: Array = item.get("size", [1.0, 1.0, 1.0])
+                  var frame: Array = item.get("cframe", [])
+                  if size_data.size() != 3 or frame.size() != 12:
+                      continue
+
+                  var size := Vector3(float(size_data[0]), float(size_data[1]), float(size_data[2]))
+                  var key := "%0.3f,%0.3f,%0.3f" % [size.x, size.y, size.z]
+
+                  var basis := Basis(
+                      Vector3(float(frame[3]), float(frame[6]), float(frame[9])),
+                      Vector3(float(frame[4]), float(frame[7]), float(frame[10])),
+                      Vector3(float(frame[5]), float(frame[8]), float(frame[11]))
+                  )
+                  var position := Vector3(float(frame[0]), float(frame[1]), float(frame[2]))
+                  var transform := Transform3D(basis, position)
+
+                  if not groups.has(key):
+                      groups[key] = {"size": size, "transforms": []}
+                  groups[key]["transforms"].append(transform)
+
+              var total := 0
+              for key in groups:
+                  var group: Dictionary = groups[key]
+                  var transforms: Array = group["transforms"]
+                  var box := BoxMesh.new()
+                  box.size = group["size"]
+
+                  var multimesh := MultiMesh.new()
+                  multimesh.transform_format = MultiMesh.TRANSFORM_3D
+                  multimesh.mesh = box
+                  multimesh.instance_count = transforms.size()
+
+                  for i in range(transforms.size()):
+                      multimesh.set_instance_transform(i, transforms[i])
+
+                  var visual := MultiMeshInstance3D.new()
+                  visual.name = "MapParts_" + str(total)
+                  visual.multimesh = multimesh
+                  add_child(visual)
+                  total += transforms.size()
+
+              print("Loaded ", total, " original Roblox map objects in ", groups.size(), " batches.")
+          GDSCRIPT
+
+          cat > Main.tscn <<'SCENE'
+          [gd_scene load_steps=3 format=3]
+
+          [ext_resource type="Script" path="res://scripts/original_map_loader.gd" id="1_map"]
+          [ext_resource type="Script" path="res://scripts/explorer.gd" id="2_controls"]
+
+          [node name="OriginalRobloxMap" type="Node3D"]
+          script = ExtResource("1_map")
+
+          [node name="ExplorerCamera" type="Camera3D" parent="."]
+          current = true
+          far = 10000.0
+          script = ExtResource("2_controls")
+          SCENE
+
+          sed -i 's/config\/name="Environment Explorer"/config\/name="Roblox Game Port"/' project.godot
+          sed -i 's#export_path="build/EnvironmentExplorer.apk"#export_path="build/RobloxGamePort.apk"#' export_presets.cfg
+          sed -i 's#package/unique_name="com.environmentexplorer.mobile"#package/unique_name="com.robloxgameport.mobile"#' export_presets.cfg
+          sed -i 's#package/name="Environment Explorer"#package/name="Roblox Game Port"#' export_presets.cfg
+
+      - name: Commit generated Godot map files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/original_map_geometry.json scripts/original_map_loader.gd scripts/explorer.gd Main.tscn project.godot export_presets.cfg
+          if git diff --cached --quiet; then
+            echo "No generated changes to commit."
+          else
+            git commit -m "Generate original Roblox map for Godot"
+            git push
+          fi
+
+      - name: Upload generated map files
+        uses: actions/upload-artifact@v4
+        with:
+          name: Godot-Original-Roblox-Map
+          path: |
+            assets/original_map_geometry.json
+            scripts/original_map_loader.gd
+            scripts/explorer.gd
+            Main.tscn
+          if-no-files-found: error
+          retention-days: 90
