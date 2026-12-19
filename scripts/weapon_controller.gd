@@ -64,9 +64,10 @@ func fire() -> void:
 		origin + direction * weapon_range
 	)
 
-	query.exclude = [get_parent()]
+	query.exclude = [get_parent().get_rid()]
 
-	var result := get_world_3d().direct_space_state.intersect_ray(query)
+	var space_state := get_viewport().world_3d.direct_space_state
+	var result := space_state.intersect_ray(query)
 
 	if not result.is_empty():
 		var target := result.collider as Node
