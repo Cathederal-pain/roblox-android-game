@@ -1,12 +1,9 @@
 [gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/original_map_loader.gd" id="1_map"]
-[ext_resource type="Script" path="res://scripts/explorer.gd" id="2_controls"]
+[ext_resource type="PackedScene" path="res://Player.tscn" id="2_player"]
 
 [node name="OriginalRobloxMap" type="Node3D"]
 script = ExtResource("1_map")
 
-[node name="ExplorerCamera" type="Camera3D" parent="."]
-current = true
-far = 10000.0
-script = ExtResource("2_controls")
+[node name="Player" parent="." instance=ExtResource("2_player")]
