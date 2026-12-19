@@ -11,11 +11,15 @@ extends CharacterBody3D
 var health := 100.0
 var attack_timer := 0.0
 var target: Node3D
+var is_dead := false
 
 func _ready() -> void:
     add_to_group("enemies")
 
 func _physics_process(delta: float) -> void:
+    if is_dead:
+        return
+
     attack_timer = maxf(0.0, attack_timer - delta)
 
     if not is_instance_valid(target):
@@ -106,9 +110,19 @@ func _attack() -> void:
         target.apply_damage(attack_damage)
 
 func take_damage(amount: float) -> void:
-    health -= amount
+    if is_dead or amount <= 0.0:
+        return
+
+    health = maxf(0.0, health - amount)
 
     if health <= 0.0:
+        is_dead = true
+
+        for player in get_tree().get_nodes_in_group("player"):
+            if player.has_method("register_kill"):
+                player.register_kill()
+                break
+
         queue_free()
 
 func _apply_gravity(delta: float) -> void:
