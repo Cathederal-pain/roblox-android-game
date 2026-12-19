@@ -5,7 +5,10 @@ extends CharacterBody3D
 @export var jump_velocity := 7.0
 @export var gravity := 22.0
 @export var look_sensitivity := 0.003
+@export var max_health := 100.0
 
+var health := 100.0
+var is_dead := false
 var yaw := 0.0
 var pitch := -0.08
 var move_touch_id := -1
@@ -18,12 +21,16 @@ var joystick_knob: Panel
 var jump_button: Button
 var fire_button: Button
 var reload_button: Button
+var health_bar: ProgressBar
+var health_label: Label
+var game_over_label: Label
 
 var camera: Camera3D
 var weapon: Node
 
 func _ready() -> void:
     add_to_group("player")
+    health = max_health
 
     global_position = Vector3(-220.96, 1973.0, -119.26)
     camera = $Camera3D
@@ -34,12 +41,16 @@ func _ready() -> void:
     weapon.name = "WeaponController"
     weapon.set_script(load("res://scripts/weapon_controller.gd"))
     add_child(weapon)
-
     weapon.shot_fired.connect(_on_weapon_shot_fired)
 
     _create_hud()
+    _update_health_hud()
 
 func _physics_process(delta: float) -> void:
+    if is_dead:
+        velocity = Vector3.ZERO
+        return
+
     var input_dir := Vector2(
         Input.get_action_strength("move_right") - Input.get_action_strength("move_left"),
         Input.get_action_strength("move_back") - Input.get_action_strength("move_forward")
@@ -58,6 +69,40 @@ func _physics_process(delta: float) -> void:
 
     move_and_slide()
 
+func take_damage(amount: float) -> void:
+    if is_dead or amount <= 0.0:
+        return
+
+    health = maxf(0.0, health - amount)
+    _update_health_hud()
+
+    if health <= 0.0:
+        _die()
+
+func _die() -> void:
+    is_dead = true
+    velocity = Vector3.ZERO
+    move_vector = Vector2.ZERO
+
+    if weapon != null:
+        weapon.stop_firing()
+
+    game_over_label.visible = true
+    game_over_label.text = "YOU WERE DEFEATED"
+
+    joystick_base.visible = false
+    joystick_knob.visible = false
+    jump_button.visible = false
+    fire_button.visible = false
+    reload_button.visible = false
+
+func _update_health_hud() -> void:
+    if health_bar == null or health_label == null:
+        return
+
+    health_bar.value = health
+    health_label.text = "HEALTH: %d / %d" % [roundi(health), roundi(max_health)]
+
 func _on_weapon_shot_fired(_hit_position: Vector3) -> void:
     for civilian in get_tree().get_nodes_in_group("civilian_npcs"):
         if civilian.has_method("hear_gunshot"):
@@ -70,6 +115,30 @@ func _on_weapon_shot_fired(_hit_position: Vector3) -> void:
 func _create_hud() -> void:
     var layer := CanvasLayer.new()
     add_child(layer)
+
+    health_label = Label.new()
+    health_label.text = "HEALTH: 100 / 100"
+    health_label.position = Vector2(24, 20)
+    health_label.add_theme_font_size_override("font_size", 22)
+    layer.add_child(health_label)
+
+    health_bar = ProgressBar.new()
+    health_bar.position = Vector2(24, 52)
+    health_bar.size = Vector2(220, 18)
+    health_bar.min_value = 0.0
+    health_bar.max_value = max_health
+    health_bar.show_percentage = false
+    layer.add_child(health_bar)
+
+    game_over_label = Label.new()
+    game_over_label.text = "YOU WERE DEFEATED"
+    game_over_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    game_over_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    game_over_label.position = Vector2(0, 0)
+    game_over_label.size = get_viewport().get_visible_rect().size
+    game_over_label.add_theme_font_size_override("font_size", 36)
+    game_over_label.visible = false
+    layer.add_child(game_over_label)
 
     joystick_base = Panel.new()
     joystick_base.position = Vector2(28, get_viewport().get_visible_rect().size.y - 168)
@@ -114,11 +183,15 @@ func _position_hud() -> void:
     jump_button.position = Vector2(size.x - 112, size.y - 112)
     fire_button.position = Vector2(size.x - 112, size.y - 196)
     reload_button.position = Vector2(size.x - 112, size.y - 276)
+    game_over_label.size = size
 
     if move_touch_id == -1:
         joystick_knob.position = joystick_base.position + Vector2(41, 41)
 
 func _unhandled_input(event: InputEvent) -> void:
+    if is_dead:
+        return
+
     if event is InputEventMouseButton:
         if event.button_index == MOUSE_BUTTON_RIGHT:
             Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if event.pressed else Input.MOUSE_MODE_VISIBLE
@@ -128,7 +201,7 @@ func _unhandled_input(event: InputEvent) -> void:
             else:
                 _stop_firing()
 
-    elif event is InputEventMouseMotion and Input.mouse_mode == MOUSE_MODE_CAPTURED:
+    elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
         _look(event.relative)
 
     elif event is InputEventScreenTouch:
@@ -166,11 +239,11 @@ func _look(delta_pixels: Vector2) -> void:
     camera.rotation.x = pitch
 
 func _jump() -> void:
-    if is_on_floor():
+    if not is_dead and is_on_floor():
         velocity.y = jump_velocity
 
 func _start_firing() -> void:
-    if weapon != null:
+    if not is_dead and weapon != null:
         weapon.start_firing()
 
 func _stop_firing() -> void:
@@ -178,5 +251,5 @@ func _stop_firing() -> void:
         weapon.stop_firing()
 
 func _reload_weapon() -> void:
-    if weapon != null:
+    if not is_dead and weapon != null:
         weapon.reload()
