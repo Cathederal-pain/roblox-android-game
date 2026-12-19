@@ -1,3 +1,4 @@
+
 name: Extract Original Roblox Map Geometry
 
 on:
@@ -17,7 +18,7 @@ jobs:
       - name: Convert original place to XML
         run: |
           rbx-util --version
-          rbx-util place convert sandy-hook-leaked.rbxl sandy-hook-leaked.rbxlx
+          rbx-util convert sandy-hook-leaked.rbxl sandy-hook-leaked.rbxlx
 
       - name: Extract physical map objects
         run: |
@@ -27,79 +28,85 @@ jobs:
 
           SOURCE = "sandy-hook-leaked.rbxlx"
           OUTPUT = "original_map_geometry.json"
+
           PART_CLASSES = {
               "Part", "MeshPart", "UnionOperation", "WedgePart",
               "CornerWedgePart", "TrussPart", "Seat", "VehicleSeat",
               "SpawnLocation"
           }
 
-          def child_text(node, name):
-              child = node.find(name)
+          def get_value(parent, name):
+              if parent is None:
+                  return None
+              child = parent.find(f"[@name='{name}']")
+              if child is None:
+                  child = parent.find(f".//*[@name='{name}']")
               return child.text.strip() if child is not None and child.text else None
 
-          def vector(node, tag):
-              prop = node.find(f"./Properties/{tag}")
+          def get_vector(props, name):
+              prop = props.find(f"./Vector3[@name='{name}']")
               if prop is None:
                   return None
-              names = ("X", "Y", "Z")
-              vals = [child_text(prop, n) for n in names]
-              if any(v is None for v in vals):
-                  return None
-              try:
-                  return [float(v) for v in vals]
-              except ValueError:
-                  return None
+              values = []
+              for axis in ("X", "Y", "Z"):
+                  value = get_value(prop, axis)
+                  if value is None:
+                      return None
+                  values.append(float(value))
+              return values
 
-          def cframe(node):
-              prop = node.find("./Properties/CoordinateFrame[@name='CFrame']")
-              if prop is None:
-                  prop = node.find("./Properties/*[@name='CFrame']")
+          def get_cframe(props):
+              prop = props.find("./CoordinateFrame[@name='CFrame']")
               if prop is None:
                   return None
-              names = ("X", "Y", "Z", "R00", "R01", "R02",
-                       "R10", "R11", "R12", "R20", "R21", "R22")
-              vals = [child_text(prop, n) for n in names]
-              if any(v is None for v in vals):
-                  return None
-              try:
-                  return [float(v) for v in vals]
-              except ValueError:
-                  return None
+              names = (
+                  "X", "Y", "Z", "R00", "R01", "R02",
+                  "R10", "R11", "R12", "R20", "R21", "R22"
+              )
+              values = []
+              for name in names:
+                  value = get_value(prop, name)
+                  if value is None:
+                      return None
+                  values.append(float(value))
+              return values
 
           objects = []
+
           for event, item in ET.iterparse(SOURCE, events=("end",)):
-              if item.tag != "Item":
-                  continue
-              cls = item.attrib.get("class", "")
-              if cls in PART_CLASSES:
+              if item.tag == "Item" and item.attrib.get("class") in PART_CLASSES:
                   props = item.find("Properties")
                   if props is not None:
-                      name = child_text(props, "string[@name='Name']") or cls
-                      size = vector(item, "Vector3[@name='Size']")
-                      frame = cframe(item)
+                      name = get_value(props, "Name") or item.attrib["class"]
+                      size = get_vector(props, "Size")
+                      frame = get_cframe(props)
+
                       if size is not None and frame is not None:
                           record = {
                               "name": name,
-                              "class": cls,
+                              "class": item.attrib["class"],
                               "size": size,
                               "cframe": frame
                           }
-                          shape = props.find("token[@name='Shape']")
-                          material = props.find("token[@name='Material']")
-                          if shape is not None and shape.text:
-                              record["shape"] = shape.text.strip()
-                          if material is not None and material.text:
-                              record["material"] = material.text.strip()
-                          color = props.find("Color3uint8[@name='Color3uint8']")
-                          if color is not None and color.text:
-                              record["color3uint8"] = color.text.strip()
-                          objects.append(record)
-              item.clear()
 
-          with open(OUTPUT, "w", encoding="utf-8") as f:
-              json.dump({"format": 1, "source": SOURCE,
-                         "object_count": len(objects), "objects": objects},
-                        f, separators=(",", ":"))
+                          for prop_name in ("Shape", "Material"):
+                              value = get_value(props, prop_name)
+                              if value is not None:
+                                  record[prop_name.lower()] = value
+
+                          objects.append(record)
+
+              if item.tag == "Item":
+                  item.clear()
+
+          with open(OUTPUT, "w", encoding="utf-8") as file:
+              json.dump({
+                  "format": 1,
+                  "source": SOURCE,
+                  "object_count": len(objects),
+                  "objects": objects
+              }, file, separators=(",", ":"))
+
           print(f"Extracted {len(objects)} physical objects to {OUTPUT}")
           PY
 
@@ -109,3 +116,4 @@ jobs:
           name: Original-Roblox-Map-Geometry
           path: original_map_geometry.json
           if-no-files-found: error
+          retention-days: 90
