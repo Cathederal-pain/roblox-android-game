@@ -1,9 +1,11 @@
 
-; Godot 4 Android project - non-combat environment explorer
+; Sandyhook Android game
+
 config_version=5
 
 [application]
-config/name="Roblox Game Port"
+config/name="Sandyhook"
+config/icon="res://assets/sandyhook_app_icon.png"
 run/main_scene="res://Main.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 
