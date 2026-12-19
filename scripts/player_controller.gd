@@ -17,7 +17,7 @@ var jump_button: Button
 var camera: Camera3D
 
 func _ready() -> void:
-    global_position = Vector3(-430.36, 2052.2, 593.68)
+    global_position = Vector3(-220.96, 1973.0, -119.26)
     camera = $Camera3D
     camera.position = Vector3(0, 1.6, 0)
     camera.current = true
@@ -43,7 +43,7 @@ func _create_hud() -> void:
     add_child(layer)
 
     joystick_base = Panel.new()
-    joystick_base.position = Vector2(28, get_viewport_rect().size.y - 168)
+    joystick_base.position = Vector2(28, get_viewport().get_visible_rect().size.y - 168)
     joystick_base.size = Vector2(140, 140)
     joystick_base.mouse_filter = Control.MOUSE_FILTER_IGNORE
     layer.add_child(joystick_base)
@@ -56,7 +56,7 @@ func _create_hud() -> void:
 
     jump_button = Button.new()
     jump_button.text = "JUMP"
-    jump_button.position = Vector2(get_viewport_rect().size.x - 112, get_viewport_rect().size.y - 112)
+    jump_button.position = Vector2(get_viewport().get_visible_rect().size.x - 112, get_viewport().get_visible_rect().size.y - 112)
     jump_button.size = Vector2(88, 64)
     jump_button.pressed.connect(_jump)
     layer.add_child(jump_button)
@@ -64,9 +64,11 @@ func _create_hud() -> void:
     get_viewport().size_changed.connect(_position_hud)
 
 func _position_hud() -> void:
-    var size := get_viewport_rect().size
+    var size := get_viewport().get_visible_rect().size
     joystick_base.position = Vector2(28, size.y - 168)
     jump_button.position = Vector2(size.x - 112, size.y - 112)
+    if move_touch_id == -1:
+        joystick_knob.position = joystick_base.position + Vector2(41, 41)
 
 func _unhandled_input(event: InputEvent) -> void:
     if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
@@ -75,7 +77,7 @@ func _unhandled_input(event: InputEvent) -> void:
         _look(event.relative)
     elif event is InputEventScreenTouch:
         if event.pressed:
-            if event.position.x < get_viewport_rect().size.x * 0.48 and move_touch_id == -1:
+            if event.position.x < get_viewport().get_visible_rect().size.x * 0.48 and move_touch_id == -1:
                 move_touch_id = event.index
                 move_origin = joystick_base.position + joystick_base.size * 0.5
                 _update_joystick(event.position)
