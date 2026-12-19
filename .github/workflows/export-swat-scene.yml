@@ -1,0 +1,202 @@
+
+name: Export Original SWAT Scene
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install Python
+        run: python3 --version
+
+      - name: Install Roblox converter
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build rbx-util
+        run: cargo install --git https://github.com/rojo-rbx/rbx-dom.git rbx_util --bin rbx-util
+
+      - name: Convert Roblox place
+        run: rbx-util convert sandy-hook-leaked.rbxl sandy-hook-leaked.rbxlx
+
+      - name: Extract SWAT model and build Godot scene
+        run: |
+          mkdir -p assets
+          cat > /tmp/export_swat.py <<'PY'
+          import xml.etree.ElementTree as ET
+          import os
+
+          SOURCE = "sandy-hook-leaked.rbxlx"
+          OUTPUT = "assets/SWAT.tscn"
+
+          def name_of(item):
+              props = item.find("Properties")
+              if props is None:
+                  return ""
+              for prop in props:
+                  if prop.get("name") == "Name":
+                      return prop.text or ""
+              return ""
+
+          def prop_of(item, wanted):
+              props = item.find("Properties")
+              if props is None:
+                  return None
+              for prop in props:
+                  if prop.get("name") == wanted:
+                      return prop
+              return None
+
+          def vector_value(prop):
+              if prop is None:
+                  return None
+              try:
+                  return [float(prop.findtext(axis)) for axis in ("X", "Y", "Z")]
+              except (TypeError, ValueError):
+                  return None
+
+          def part_data(item):
+              cf = prop_of(item, "CFrame")
+              pos = None
+              if cf is not None:
+                  try:
+                      vals = [float(x.text) for x in cf]
+                      if len(vals) >= 3:
+                          pos = vals[:3]
+                  except (TypeError, ValueError):
+                      pass
+              if pos is None:
+                  pos = vector_value(prop_of(item, "Position"))
+
+              size = vector_value(prop_of(item, "size"))
+              if size is None:
+                  size = vector_value(prop_of(item, "Size"))
+              if pos is None:
+                  return None
+
+              return {
+                  "name": name_of(item),
+                  "position": pos,
+                  "size": size or [1.0, 1.0, 1.0]
+              }
+
+          stack = []
+          found = None
+
+          for event, elem in ET.iterparse(SOURCE, events=("start", "end")):
+              if event == "start":
+                  if elem.tag == "Item":
+                      stack.append(elem)
+                  continue
+
+              if elem.tag != "Item":
+                  continue
+
+              current_name = name_of(elem)
+              current_class = elem.get("class", "")
+              ancestor_names = [name_of(x) for x in stack[:-1]]
+
+              is_swat = (
+                  current_class == "Model"
+                  and current_name.lower() == "swat"
+                  and any(n.lower() == "serverstorage" for n in ancestor_names)
+              )
+
+              inside_swat = (
+                  any(name_of(x).lower() == "swat" for x in stack[:-1])
+                  and any(n.lower() == "serverstorage" for n in ancestor_names)
+              )
+
+              if is_swat:
+                  parts = []
+                  for child in elem.iter("Item"):
+                      if child.get("class") in ("Part", "MeshPart", "UnionOperation"):
+                          data = part_data(child)
+                          if data:
+                              parts.append(data)
+
+                  if parts:
+                      found = parts
+                      print("Found ServerStorage/SWAT with", len(parts), "parts")
+
+              if is_swat or not inside_swat:
+                  elem.clear()
+
+              stack.pop()
+
+          if not found:
+              raise SystemExit("Could not find ServerStorage/SWAT or it contains no parts.")
+
+          root_part = next(
+              (p for p in found if p["name"] == "HumanoidRootPart"),
+              found[0]
+          )
+          origin = root_part["position"]
+
+          lines = [
+              '[gd_scene load_steps=3 format=3]',
+              '',
+              '[ext_resource type="Script" path="res://scripts/swat_ai.gd" id="1_ai"]',
+              '',
+              '[sub_resource type="CapsuleShape3D" id="Capsule"]',
+              'radius = 0.65',
+              'height = 4.0',
+              '',
+              '[node name="SWAT" type="CharacterBody3D"]',
+              'script = ExtResource("1_ai")',
+              '',
+              '[node name="CollisionShape3D" type="CollisionShape3D" parent="."]',
+              'shape = SubResource("Capsule")',
+              'position = Vector3(0, 1.0, 0)',
+          ]
+
+          mesh_count = 0
+          for i, part in enumerate(found):
+              if part["name"] == "HumanoidRootPart":
+                  continue
+
+              p = [part["position"][j] - origin[j] for j in range(3)]
+              s = [max(0.05, abs(v)) for v in part["size"]]
+              mesh_count += 1
+
+              lines += [
+                  '',
+                  f'[sub_resource type="BoxMesh" id="Mesh{i}"]',
+                  f'size = Vector3({s[0]:.5f}, {s[1]:.5f}, {s[2]:.5f})',
+                  '',
+                  f'[node name="Part{i}" type="MeshInstance3D" parent="."]',
+                  f'mesh = SubResource("Mesh{i}")',
+                  f'position = Vector3({p[0]:.5f}, {p[1]:.5f}, {p[2]:.5f})'
+              ]
+
+          with open(OUTPUT, "w", encoding="utf-8") as f:
+              f.write("\n".join(lines) + "\n")
+
+          print("Created", OUTPUT, "with", mesh_count, "visible parts")
+          if mesh_count == 0:
+              raise SystemExit("SWAT model had no usable visible parts.")
+          PY
+          python3 /tmp/export_swat.py
+
+      - name: Commit SWAT scene
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/SWAT.tscn
+          git commit -m "Export original SWAT model to Godot scene"
+          git push
+
+      - name: Upload generated scene
+        uses: actions/upload-artifact@v4
+        with:
+          name: Original-SWAT-Godot-Scene
+          path: assets/SWAT.tscn
+          if-no-files-found: error
+          retention-days: 90
