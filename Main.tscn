@@ -1,9 +1,10 @@
 
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/original_map_loader.gd" id="1_map"]
 [ext_resource type="PackedScene" path="res://Player.tscn" id="2_player"]
 [ext_resource type="Script" path="res://scripts/original_npc_loader.gd" id="3_npcs"]
+[ext_resource type="Script" path="res://scripts/swat_spawner.gd" id="4_swat"]
 
 [node name="OriginalRobloxMap" type="Node3D"]
 script = ExtResource("1_map")
@@ -12,3 +13,6 @@ script = ExtResource("1_map")
 
 [node name="OriginalNPCs" type="Node3D" parent="."]
 script = ExtResource("3_npcs")
+
+[node name="SWATSpawner" type="Node3D" parent="."]
+script = ExtResource("4_swat")
