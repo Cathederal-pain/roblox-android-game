@@ -35,6 +35,8 @@ func _ready() -> void:
 	weapon.set_script(load("res://scripts/weapon_controller.gd"))
 	add_child(weapon)
 
+	weapon.shot_fired.connect(_on_weapon_shot_fired)
+
 	_create_hud()
 
 func _physics_process(delta: float) -> void:
@@ -55,6 +57,11 @@ func _physics_process(delta: float) -> void:
 		velocity.y = jump_velocity
 
 	move_and_slide()
+
+func _on_weapon_shot_fired(_hit_position: Vector3) -> void:
+	for civilian in get_tree().get_nodes_in_group("civilian_npcs"):
+		if civilian.has_method("hear_gunshot"):
+			civilian.hear_gunshot(global_position)
 
 func _create_hud() -> void:
 	var layer := CanvasLayer.new()
