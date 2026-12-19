@@ -21,6 +21,10 @@ func _load_original_geometry() -> void:
         return
 
     var file := FileAccess.open(GEOMETRY_FILE, FileAccess.READ)
+    if file == null:
+        push_error("Could not open original map geometry.")
+        return
+
     var parsed = JSON.parse_string(file.get_as_text())
 
     if typeof(parsed) != TYPE_DICTIONARY or not parsed.has("objects"):
@@ -67,7 +71,7 @@ func _load_original_geometry() -> void:
 
         visual_groups[key]["transforms"].append(transform)
 
-        if size.max_axis_size() >= 0.5 and min(size.x, size.y, size.z) >= 0.05:
+        if max(size.x, max(size.y, size.z)) >= 0.5 and min(size.x, min(size.y, size.z)) >= 0.05:
             _add_collision_box(collision_groups, size, transform)
 
         total += 1
@@ -86,7 +90,6 @@ func _add_collision_box(groups: Dictionary, size: Vector3, transform: Transform3
     )
 
     var key := str(cell)
-
     var faces: PackedVector3Array = groups.get(key, PackedVector3Array())
 
     var half := size * 0.5
