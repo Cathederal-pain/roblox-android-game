@@ -1,0 +1,28 @@
+name: Test Godot Map
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-project:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Download Godot 4.3
+        run: |
+          wget -q https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip -O godot.zip
+          unzip -q godot.zip -d godot
+          chmod +x godot/Godot_v4.3-stable_linux.x86_64
+
+      - name: Check project and scripts
+        run: |
+          godot/Godot_v4.3-stable_linux.x86_64 --headless --editor --path . --quit
+
+      - name: Run the game briefly
+        run: |
+          godot/Godot_v4.3-stable_linux.x86_64 --headless --path . --quit-after 5
