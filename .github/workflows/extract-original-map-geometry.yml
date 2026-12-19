@@ -17,7 +17,6 @@ jobs:
 
       - name: Convert original place to XML
         run: |
-          rbx-util --version
           rbx-util convert sandy-hook-leaked.rbxl sandy-hook-leaked.rbxlx
 
       - name: Extract physical map objects
@@ -29,75 +28,92 @@ jobs:
           SOURCE = "sandy-hook-leaked.rbxlx"
           OUTPUT = "original_map_geometry.json"
 
-          PART_CLASSES = {
-              "Part", "MeshPart", "UnionOperation", "WedgePart",
-              "CornerWedgePart", "TrussPart", "Seat", "VehicleSeat",
-              "SpawnLocation"
-          }
-
-          def get_value(parent, name):
+          def find_property(parent, name):
               if parent is None:
                   return None
-              child = parent.find(f"[@name='{name}']")
-              if child is None:
-                  child = parent.find(f".//*[@name='{name}']")
-              return child.text.strip() if child is not None and child.text else None
+              for child in parent:
+                  if child.attrib.get("name", "").lower() == name.lower():
+                      return child
+              return None
+
+          def child_text(parent, name):
+              if parent is None:
+                  return None
+              for child in parent:
+                  if child.tag.lower() == name.lower():
+                      return child.text.strip() if child.text else None
+              return None
 
           def get_vector(props, name):
-              prop = props.find(f"./Vector3[@name='{name}']")
+              prop = find_property(props, name)
               if prop is None:
                   return None
               values = []
               for axis in ("X", "Y", "Z"):
-                  value = get_value(prop, axis)
+                  value = child_text(prop, axis)
                   if value is None:
                       return None
                   values.append(float(value))
               return values
 
           def get_cframe(props):
-              prop = props.find("./CoordinateFrame[@name='CFrame']")
+              prop = find_property(props, "CFrame")
               if prop is None:
                   return None
+
               names = (
                   "X", "Y", "Z", "R00", "R01", "R02",
                   "R10", "R11", "R12", "R20", "R21", "R22"
               )
+
               values = []
               for name in names:
-                  value = get_value(prop, name)
+                  value = child_text(prop, name)
                   if value is None:
                       return None
                   values.append(float(value))
               return values
 
           objects = []
+          checked = 0
 
           for event, item in ET.iterparse(SOURCE, events=("end",)):
-              if item.tag == "Item" and item.attrib.get("class") in PART_CLASSES:
+              if item.tag == "Item":
                   props = item.find("Properties")
+
                   if props is not None:
-                      name = get_value(props, "Name") or item.attrib["class"]
                       size = get_vector(props, "Size")
                       frame = get_cframe(props)
 
                       if size is not None and frame is not None:
+                          checked += 1
+                          name_prop = find_property(props, "Name")
+                          name = (
+                              name_prop.text.strip()
+                              if name_prop is not None and name_prop.text
+                              else item.attrib.get("class", "Part")
+                          )
+
                           record = {
                               "name": name,
-                              "class": item.attrib["class"],
+                              "class": item.attrib.get("class", "Unknown"),
                               "size": size,
                               "cframe": frame
                           }
 
                           for prop_name in ("Shape", "Material"):
-                              value = get_value(props, prop_name)
-                              if value is not None:
-                                  record[prop_name.lower()] = value
+                              value = find_property(props, prop_name)
+                              if value is not None and value.text:
+                                  record[prop_name.lower()] = value.text.strip()
 
                           objects.append(record)
 
-              if item.tag == "Item":
                   item.clear()
+
+          if not objects:
+              raise RuntimeError(
+                  "No physical objects found. XML property format needs further inspection."
+              )
 
           with open(OUTPUT, "w", encoding="utf-8") as file:
               json.dump({
@@ -107,7 +123,7 @@ jobs:
                   "objects": objects
               }, file, separators=(",", ":"))
 
-          print(f"Extracted {len(objects)} physical objects to {OUTPUT}")
+          print(f"SUCCESS: Extracted {len(objects)} physical objects.")
           PY
 
       - name: Upload map geometry
