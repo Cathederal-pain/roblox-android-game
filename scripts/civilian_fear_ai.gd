@@ -4,6 +4,7 @@ extends CharacterBody3D
 @export var normal_run_speed := 12.0
 @export var panic_run_speed := 20.0
 @export var flee_distance := 30.0
+@export var hearing_range := 60.0
 @export var panic_duration := 3.0
 @export var persistence_duration := 2.0
 @export var gravity := 22.0
@@ -18,21 +19,22 @@ var escape_update_timer := 0.0
 func _ready() -> void:
 	add_to_group("civilian_npcs")
 
+func hear_gunshot(shooter_position: Vector3) -> void:
+	# Only react if the gunshot is close enough.
+	if global_position.distance_to(shooter_position) > hearing_range:
+		return
+
+	running = true
+	last_player_position = shooter_position
+	persistence_timer = persistence_duration
+	panic_timer = panic_duration
+	escape_update_timer = 0.0
+	_calculate_escape_position()
+
 func _physics_process(delta: float) -> void:
 	var player := _get_closest_player()
 
-	# The original Fear script activates when the player fires.
-	if player != null:
-		var weapon := player.get_node_or_null("WeaponController")
-		if weapon != null and weapon.get("trigger_held") == true:
-			running = true
-
-	if not running:
-		_apply_gravity(delta)
-		move_and_slide()
-		return
-
-	if player != null and _can_see_player(player):
+	if running and player != null and _can_see_player(player):
 		last_player_position = player.global_position
 		persistence_timer = persistence_duration
 		panic_timer = panic_duration
@@ -123,6 +125,3 @@ func _apply_gravity(delta: float) -> void:
 		velocity.y -= gravity * delta
 	else:
 		velocity.y = 0.0
-
-func hear_gunshot() -> void:
-	running = true
