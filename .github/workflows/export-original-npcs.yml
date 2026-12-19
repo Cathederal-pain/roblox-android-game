@@ -1,0 +1,129 @@
+
+name: Export Original NPC JSON
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build Roblox converter
+        run: cargo install --git https://github.com/rojo-rbx/rbx-dom.git rbx_util --bin rbx-util
+
+      - name: Convert original Roblox place
+        run: rbx-util convert sandy-hook-leaked.rbxl sandy-hook-leaked.rbxlx
+
+      - name: Extract NPCs into JSON
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          import json
+
+          source = "sandy-hook-leaked.rbxlx"
+          output = "original_npcs.json"
+          npcs = []
+          spawn_parts = {}
+
+          def prop(item, name):
+              props = item.find("Properties")
+              if props is None:
+                  return None
+              for p in props:
+                  if p.get("name") == name:
+                      return p
+              return None
+
+          def vector(item, name):
+              p = prop(item, name)
+              if p is None:
+                  return None
+              try:
+                  return [float(p.findtext(k)) for k in ("X", "Y", "Z")]
+              except (TypeError, ValueError):
+                  return None
+
+          stack = []
+          for event, elem in ET.iterparse(source, events=("start", "end")):
+              if event == "start":
+                  if elem.tag == "Item":
+                      stack.append(elem)
+                  continue
+
+              if elem.tag != "Item":
+                  continue
+
+              cls = elem.get("class", "")
+              parent = stack[-2] if len(stack) >= 2 else None
+
+              if cls == "Model" and parent is not None:
+                  parent_name = prop(parent, "Name")
+                  model_name = prop(elem, "Name")
+                  if parent_name is not None and parent_name.text == "NPC":
+                      name = model_name.text if model_name is not None else "NPC"
+                      parts = []
+                      for part in elem.iter("Item"):
+                          if part.get("class") not in ("Part", "MeshPart", "UnionOperation"):
+                              continue
+                          pn = prop(part, "Name")
+                          pos = vector(part, "Position")
+                          size = vector(part, "size") or vector(part, "Size")
+                          if pos is None:
+                              cf = prop(part, "CFrame")
+                              if cf is not None:
+                                  vals = [float(x.text) for x in cf]
+                                  if len(vals) >= 3:
+                                      pos = vals[:3]
+                          if pos is not None:
+                              parts.append({
+                                  "name": pn.text if pn is not None else "Part",
+                                  "class": part.get("class"),
+                                  "position": pos,
+                                  "size": size or [1, 1, 1]
+                              })
+                      if parts:
+                          root = next((p["position"] for p in parts if p["name"] == "HumanoidRootPart"), parts[0]["position"])
+                          npcs.append({"name": name, "position": root, "parts": parts})
+
+              if cls in ("Part", "MeshPart", "UnionOperation"):
+                  nm = prop(elem, "Name")
+                  if nm is not None and nm.text and nm.text.lower().startswith("spawnpart"):
+                      pos = vector(elem, "Position")
+                      if pos:
+                          spawn_parts[nm.text] = {"class": cls, "position": pos}
+
+              stack.pop()
+              if elem is not stack[0] if stack else True:
+                  elem.clear()
+
+          with open(output, "w", encoding="utf-8") as f:
+              json.dump({
+                  "npcs": npcs,
+                  "spawn_parts": spawn_parts,
+                  "npc_count": len(npcs)
+              }, f, separators=(",", ":"))
+
+          print(f"Exported {len(npcs)} NPCs")
+          if not npcs:
+              raise SystemExit("No NPCs found; refusing to upload an empty file.")
+          PY
+
+      - name: Zip JSON for one-tap download
+        run: zip original-npc-data.zip original_npcs.json
+
+      - name: Upload downloadable JSON
+        uses: actions/upload-artifact@v4
+        with:
+          name: Original-NPC-JSON
+          path: original-npc-data.zip
+          if-no-files-found: error
+          retention-days: 90
